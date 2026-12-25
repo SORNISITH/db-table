@@ -40,8 +40,19 @@ extra := dbtable.Column{Name: "company", Size: 100} // column without a struct f
 err := dbtable.Sync(ctx, db.DB, dialect, "books", Book{}, extra)
 ```
 
+```go
+books := dbtable.Table[Book]{DB: db.DB, Dialect: string(db.Dialect), Name: "books"}
+err := books.Sync(ctx)
+err = books.Insert(ctx, Book{ID: "1", Title: "Go"})
+all, err := books.Find(ctx, "WHERE title = ? ORDER BY id LIMIT 10", "Go")
+n, err := books.Exec(ctx, "UPDATE {t} SET pages = ? WHERE id = ?", 90, "1")
+err = dbtable.Tx(ctx, db.DB, func(tx *sql.Tx) error { return books.In(tx).Insert(ctx, Book{ID: "2"}) })
+```
+
 ## API
 
+- `dbtable.Table[T]{DB, Dialect, Name}`: `Sync(ctx)`, `Insert(ctx, row)`, `Find(ctx, where, args...)`, `Exec(ctx, query, args...)`, `In(tx)`
+- `dbtable.Tx(ctx, db, func(tx *sql.Tx) error) error`
 - `dbtable.Sync(ctx, db *sql.DB, dialect, table string, model any, extra ...Column) error`
 - `dbtable.Columns(model any) ([]Column, error)`
 - `dbtable.Column`: `Name`, `Kind`, `Size`, `Key`, `Index`, `Unique`
@@ -62,6 +73,7 @@ err := dbtable.Sync(ctx, db.DB, dialect, "books", Book{}, extra)
 - Call `Sync` before the server starts. Several servers can start at the same time.
 - `key`, `index` and `unique` texts need `size`, at most `700`.
 - `unique` on a new column fails when the table already has two rows: both are empty.
+- Embedded structs: their fields become columns too, the embedded type must be exported.
 - Columns are never `NULL`. Time: `int64` with `time.Now().UnixMilli()`.
 - An index on a very big table takes time at the first start.
-- It only makes tables: reading and saving stays normal SQL.
+- `Find` and `Exec` take normal SQL with `?`; do not write `?` inside a text in the query.

@@ -87,7 +87,7 @@ func Columns(model any) ([]Column, error) {
 		return nil, fmt.Errorf("the model must be a struct, got %T", model)
 	}
 	var columns []Column
-	for field := range t.Fields() {
+	for _, field := range reflect.VisibleFields(t) {
 		tag := field.Tag.Get("db")
 		if tag == "" || tag == "-" {
 			continue
