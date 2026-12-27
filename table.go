@@ -164,7 +164,12 @@ func (t Table[T]) fields(row *T) (columns []string, fields []any) {
 // sql [Private]: sets the table name and the placeholders of the database.
 func (t Table[T]) sql(query string) string {
 	query = strings.ReplaceAll(query, "{t}", syncer{dialect: t.Dialect}.quote(t.Name))
-	if t.Dialect != "postgres" {
+	return SQL(t.Dialect, query)
+}
+
+// SQL [Public]: a query with ? for every database, "WHERE a = ? AND b = ?" -> "WHERE a = $1 AND b = $2" for postgres.
+func SQL(dialect, query string) string {
+	if dialect != "postgres" {
 		return query
 	}
 	parts := strings.Split(query, "?")

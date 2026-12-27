@@ -52,6 +52,7 @@ err = dbtable.Tx(ctx, db.DB, func(tx *sql.Tx) error { return books.In(tx).Insert
 ## API
 
 - `dbtable.Table[T]{DB, Dialect, Name}`: `Sync(ctx)`, `Insert(ctx, row)`, `Find(ctx, where, args...)`, `Exec(ctx, query, args...)`, `In(tx)`
+- `dbtable.SQL(dialect, query string) string`: your own query with `?`, also for PostgreSQL
 - `dbtable.Tx(ctx, db, func(tx *sql.Tx) error) error`
 - `dbtable.Locked(ctx, db, dialect, name string, func(tx dbtable.Conn) error) error`: one at a time for each name, also with many servers; for limits like "3 for each user"
 - `dbtable.Sync(ctx, db *sql.DB, dialect, table string, model any, extra ...Column) error`

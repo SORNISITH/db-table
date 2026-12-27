@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -116,4 +117,14 @@ func TestLocked(t *testing.T) {
 			t.Fatal(len(all), "rows after the errors, want 3", err)
 		}
 	})
+}
+
+func TestSQL(t *testing.T) {
+	query := "INSERT INTO t VALUES (" + strings.TrimSuffix(strings.Repeat("?, ", 11), ", ") + ")"
+	if got := SQL("postgres", query); !strings.HasSuffix(got, "$9, $10, $11)") || !strings.Contains(got, "($1, $2") {
+		t.Error(got)
+	}
+	if got := SQL("mysql", query); got != query {
+		t.Error(got)
+	}
 }
