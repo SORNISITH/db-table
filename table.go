@@ -3,7 +3,9 @@ package dbtable
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"hash/fnv"
 	"reflect"
 	"strconv"
 	"strings"
@@ -87,6 +89,54 @@ func Tx(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// Locked [Public]: runs fn in a transaction, one at a time for each name, also with many servers; use only tx inside.
+func Locked(ctx context.Context, db *sql.DB, dialect, name string, fn func(tx Conn) error) (err error) {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	s := syncer{conn: conn, dialect: dialect}
+	hash := fnv.New64a()
+	_, _ = hash.Write([]byte("lock " + name))
+	key, begin := strconv.FormatInt(int64(hash.Sum64()), 10), "BEGIN"
+	switch dialect {
+	case "sqlite", "":
+		begin = "BEGIN IMMEDIATE"
+	case "mysql":
+		var got sql.NullInt64
+		if err := conn.QueryRowContext(ctx, "SELECT GET_LOCK('nz"+key+"', 10)").Scan(&got); err != nil {
+			return err
+		}
+		if got.Int64 != 1 {
+			return errors.New("db-table: waited too long for the lock " + name)
+		}
+		defer func() { err = errors.Join(err, s.end(ctx, "DO RELEASE_LOCK('nz"+key+"')")) }()
+	}
+	if err := s.exec(ctx, begin); err != nil {
+		return err
+	}
+	saved := false
+	defer func() { // also after a panic in fn
+		if !saved {
+			err = errors.Join(err, s.end(ctx, "ROLLBACK"))
+		}
+	}()
+	if dialect == "postgres" {
+		if err := s.exec(ctx, "SELECT pg_advisory_xact_lock("+key+")"); err != nil {
+			return err
+		}
+	}
+	if err := fn(conn); err != nil {
+		return err
+	}
+	if err := s.exec(ctx, "COMMIT"); err != nil {
+		return err
+	}
+	saved = true
+	return nil
 }
 
 // conn [Private]: the transaction, or the database.

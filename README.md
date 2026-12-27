@@ -53,6 +53,7 @@ err = dbtable.Tx(ctx, db.DB, func(tx *sql.Tx) error { return books.In(tx).Insert
 
 - `dbtable.Table[T]{DB, Dialect, Name}`: `Sync(ctx)`, `Insert(ctx, row)`, `Find(ctx, where, args...)`, `Exec(ctx, query, args...)`, `In(tx)`
 - `dbtable.Tx(ctx, db, func(tx *sql.Tx) error) error`
+- `dbtable.Locked(ctx, db, dialect, name string, func(tx dbtable.Conn) error) error`: one at a time for each name, also with many servers; for limits like "3 for each user"
 - `dbtable.Sync(ctx, db *sql.DB, dialect, table string, model any, extra ...Column) error`
 - `dbtable.Columns(model any) ([]Column, error)`
 - `dbtable.Column`: `Name`, `Kind`, `Size`, `Key`, `Index`, `Unique`
@@ -76,4 +77,5 @@ err = dbtable.Tx(ctx, db.DB, func(tx *sql.Tx) error { return books.In(tx).Insert
 - Embedded structs: their fields become columns too, the embedded type must be exported.
 - Columns are never `NULL`. Time: `int64` with `time.Now().UnixMilli()`.
 - An index on a very big table takes time at the first start.
+- `Locked`: use only `tx` inside, return every error, no slow work like emails.
 - `Find` and `Exec` take normal SQL with `?`; do not write `?` inside a text in the query.

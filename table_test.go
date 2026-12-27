@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 )
 
@@ -58,6 +60,60 @@ func TestEmbedded(t *testing.T) {
 		}
 		if all, err := cards.Find(t.Context(), "WHERE w = ?", 5); err != nil || len(all) != 1 || all[0] != row {
 			t.Fatal(all, err)
+		}
+	})
+}
+
+func TestLocked(t *testing.T) {
+	eachDatabase(t, func(t *testing.T, db *sql.DB, dialect, name string) {
+		type Row struct {
+			ID string `db:"id,key,size=40"`
+		}
+		ctx, rows := t.Context(), Table[Row]{DB: db, Dialect: dialect, Name: name}
+		if err := rows.Sync(ctx); err != nil {
+			t.Fatal(err)
+		}
+		add := func(id string) error {
+			return Locked(ctx, db, dialect, name, func(tx Conn) error {
+				all, err := rows.In(tx).Find(ctx, "")
+				if err != nil || len(all) >= 3 {
+					return err
+				}
+				return rows.In(tx).Insert(ctx, Row{id})
+			})
+		}
+		var wait sync.WaitGroup
+		for i := range 20 {
+			wait.Go(func() {
+				if err := add(fmt.Sprint("a", i)); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		wait.Wait()
+		if all, err := rows.Find(ctx, ""); err != nil || len(all) != 3 {
+			t.Fatal(len(all), "rows, want 3", err)
+		}
+		// An error or a panic takes everything back and frees the lock.
+		wrong := errors.New("wrong")
+		if err := Locked(ctx, db, dialect, name, func(tx Conn) error {
+			_, err := rows.In(tx).Exec(ctx, "DELETE FROM {t}")
+			return errors.Join(err, wrong)
+		}); !errors.Is(err, wrong) {
+			t.Fatal(err)
+		}
+		func() {
+			defer func() { _ = recover() }()
+			_ = Locked(ctx, db, dialect, name, func(tx Conn) error {
+				_, _ = rows.In(tx).Exec(ctx, "DELETE FROM {t}")
+				panic("x")
+			})
+		}()
+		if err := add("last"); err != nil {
+			t.Fatal(err)
+		}
+		if all, err := rows.Find(ctx, ""); err != nil || len(all) != 3 {
+			t.Fatal(len(all), "rows after the errors, want 3", err)
 		}
 	})
 }
