@@ -1,5 +1,7 @@
 # db-table: Tables from Go structs
 
+**[Example](https://sornisith.github.io/example/db-table)**
+
 Creates database tables from Go structs, without writing `CREATE TABLE`. A new field in the struct becomes a new column at the next start. It never deletes data. Works with SQLite, PostgreSQL and MySQL.
 
 ## Configuration
